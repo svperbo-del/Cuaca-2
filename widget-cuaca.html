@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Widget Cuaca</title>
+<style>
+:root{--top:#3b6ea5;--bot:#8fb8de;--ink:#fff;--soft:rgba(255,255,255,.72)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif;color:var(--ink);background:linear-gradient(170deg,var(--top),var(--bot));transition:background .8s;display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}
+.w{width:100%;max-width:380px}
+.loc{font-size:1.05rem;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.loc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+button{font:inherit;color:var(--ink);background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 14px;cursor:pointer}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.main{margin:28px 0 8px;display:flex;align-items:center;gap:14px}
+.ico{font-size:4.2rem;line-height:1}
+.temp{font-size:5.4rem;font-weight:300;line-height:1;letter-spacing:-3px}
+.desc{font-size:1.25rem;margin:0 0 2px}
+.feel{color:var(--soft);margin:0 0 22px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px}
+.grid div{background:rgba(255,255,255,.14);border-radius:14px;padding:10px 12px}
+.grid b{display:block;font-size:1.1rem;font-weight:600}
+.grid small{color:var(--soft)}
+.hrs{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.hrs div{flex:0 0 auto;min-width:58px;text-align:center;background:rgba(255,255,255,.14);border-radius:14px;padding:8px 6px}
+.hrs div span{display:block;font-size:.8rem;color:var(--soft)}
+.upd{margin-top:14px;font-size:.8rem;color:var(--soft)}
+.msg{text-align:center;line-height:1.5}
+@media (prefers-reduced-motion:reduce){body{transition:none}}
+</style>
+</head>
+<body>
+<main class="w" id="app" aria-live="polite"><p class="msg">Mengambil lokasi dan cuaca…</p></main>
+<script>
+const WMO={0:["Cerah","☀️","🌙"],1:["Cerah berawan","🌤️","🌙"],2:["Berawan sebagian","⛅","☁️"],3:["Mendung","☁️","☁️"],45:["Berkabut","🌫️","🌫️"],48:["Kabut beku","🌫️","🌫️"],51:["Gerimis ringan","🌦️","🌧️"],53:["Gerimis","🌦️","🌧️"],55:["Gerimis lebat","🌧️","🌧️"],61:["Hujan ringan","🌦️","🌧️"],63:["Hujan","🌧️","🌧️"],65:["Hujan lebat","🌧️","🌧️"],80:["Hujan sesaat","🌦️","🌧️"],81:["Hujan sesaat lebat","🌧️","🌧️"],82:["Hujan sangat lebat","⛈️","⛈️"],95:["Badai petir","⛈️","⛈️"],96:["Petir & es","⛈️","⛈️"],99:["Petir & es lebat","⛈️","⛈️"]};
+const info=(c,d)=>{const e=WMO[c]||WMO[[0,1,2,3].includes(c)?c:(c>=95?95:c>=80?80:c>=61?61:c>=51?51:3)]||WMO[3];return{t:e[0],i:d?e[1]:e[2]}};
+const sky=(c,d)=>{const s=document.documentElement.style;let p;
+ if(c>=95)p=["#2d3447","#586079"];else if(c>=51)p=d?["#4a6078","#8097ad"]:["#1f2a3a","#41536a"];
+ else if(c>=45||c===3)p=d?["#6d8299","#a9b9c7"]:["#222c3a","#4a586a"];
+ else p=d?["#2f6fb3","#9cc7ec"]:["#0e1a35","#2c3f6b"];
+ s.setProperty("--top",p[0]);s.setProperty("--bot",p[1])};
+const app=document.getElementById("app");
+const show=m=>app.innerHTML='<p class="msg"></p>',err=m=>{app.innerHTML="";const p=document.createElement("p");p.className="msg";p.textContent=m;const b=document.createElement("button");b.textContent="Coba lagi";b.onclick=load;app.append(p,document.createElement("br"),b)};
+const pos=()=>new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:false,timeout:15000,maximumAge:300000}):no(new Error("nogeo")));
+async function place(lat,lon){try{const r=await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=id`);const j=await r.json();return [j.locality||j.city,j.principalSubdivision].filter(Boolean).join(", ")}catch(e){return ""}}
+async function load(){
+ app.innerHTML='<p class="msg">Mengambil lokasi dan cuaca…</p>';
+ let p;try{p=await pos()}catch(e){return err("Lokasi tidak bisa diakses. Izinkan akses lokasi untuk halaman ini lalu coba lagi.")}
+ const{latitude:la,longitude:lo}=p.coords;
+ try{
+  const u=`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=2&timezone=auto`;
+  const [w,name]=await Promise.all([fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}),place(la,lo)]);
+  const c=w.current,d=c.is_day===1,x=info(c.weather_code,d);
+  sky(c.weather_code,d);
+  const nowIdx=w.hourly.time.findIndex(t=>t>=c.time);
+  let h="";for(let i=nowIdx;i<nowIdx+8&&i<w.hourly.time.length;i++){const hh=w.hourly.time[i].slice(11,16);const hx=info(w.hourly.weather_code[i],+hh.slice(0,2)>=6&&+hh.slice(0,2)<18);h+=`<div><span>${hh}</span>${hx.i}<br>${Math.round(w.hourly.temperature_2m[i])}°<span>${w.hourly.precipitation_probability[i]??0}%</span></div>`}
+  app.innerHTML=`<div class="loc"><span id="n"></span><button id="r">Perbarui</button></div>
+  <div class="main"><div class="ico">${x.i}</div><div class="temp">${Math.round(c.temperature_2m)}°</div></div>
+  <p class="desc">${x.t}</p><p class="feel">Terasa seperti ${Math.round(c.apparent_temperature)}°C</p>
+  <div class="grid"><div><b>${c.relative_humidity_2m}%</b><small>Kelembapan</small></div><div><b>${Math.round(c.wind_speed_10m)} km/j</b><small>Angin</small></div><div><b>${c.precipitation} mm</b><small>Hujan</small></div></div>
+  <div class="hrs">${h}</div><p class="upd">Diperbarui ${c.time.slice(11,16)} · otomatis tiap 10 menit</p>`;
+  document.getElementById("n").textContent="📍 "+(name||`${la.toFixed(2)}, ${lo.toFixed(2)}`);
+  document.getElementById("r").onclick=load;
+ }catch(e){err("Data cuaca gagal dimuat. Periksa koneksi internet lalu coba lagi.")}
+}
+load();setInterval(load,600000);
+</script>
+</body>
+</html>
